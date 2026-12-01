@@ -104,9 +104,14 @@ def build_lilypond(
     full_rest = "R1" if (ts.numerator, ts.denominator) == (4, 4) else f"R1*{ts.numerator}/{ts.denominator}"
 
     bars: list[str] = []
+    total_bars = len(measures)
     for i, m in enumerate(measures, start=1):
         body = full_rest if m.full_rest else " ".join(_item_source(it, spelling) for it in m.items)
-        bars.append(f"  {body} | % {i}")
+        if i < total_bars:
+            brk = " \\break" if i % 4 == 0 else " \\noBreak"
+        else:
+            brk = ""
+        bars.append(f"  {body} |{brk} % {i}")
 
     if ts.beat_length == Fraction(3, 2):
         tempo = f"\\tempo 4. = {round(meta.tempo_bpm / 1.5)}"

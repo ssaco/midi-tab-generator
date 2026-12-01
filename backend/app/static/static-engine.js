@@ -779,7 +779,7 @@
         const inner = it.notes.map((n) => `${lyPitch(n.pitch, spelling)}\\${n.string}`).join(" ");
         return `<${inner}>${d}${tie}`;
       }).join(" ");
-      return `  ${body} | % ${idx + 1}`;
+      return `  ${body} |${idx + 1 < measures.length ? ((idx + 1) % 4 === 0 ? " \\break" : " \\noBreak") : ""} % ${idx + 1}`;
     });
     const tuningStr = tuning.openStrings.map((p) => lyPitch(p, LY_SHARP)).join(" ");
     const pieceLine = tuning.key === "DROP_D" ? `  piece = "Tuning: Drop D (${instrument.strings}번현 = D)"\n` : "";
@@ -839,37 +839,33 @@
     return 0;
   }
 
+  const BARS_PER_LINE = 4;
+
   function measureWeight(m) {
-    if (m.fullRest) return 3.2;
-    let w = 0.8;
+    if (m.fullRest) return 4.0;
+    let raw = 0;
     for (const it of m.items) {
-      w += Math.max(0.85, Math.pow(it.duration / Q_UNITS, 0.58) * 2.1);
+      raw += Math.max(0.65, Math.pow(it.duration / Q_UNITS, 0.52) * 1.4);
     }
-    return w;
+    // Blend base width + note-density weight so 4 measures stay balanced on one line
+    return 4.0 + Math.min(8.0, raw * 0.55);
   }
 
-  function paginateSystems(measures, isFirstPageFn) {
-    // Group measures into lines so no line is overcrowded
+  function paginateSystems(measures) {
+    // Strictly group 4 measures per line (remaining 1..3 measures on final line)
     const systems = [];
-    let cur = [];
-    let curW = 0;
-    const maxWeight = 18.5;
-    for (let i = 0; i < measures.length; i++) {
-      const mw = measureWeight(measures[i]);
-      if (cur.length > 0 && (cur.length >= 4 || curW + mw > maxWeight)) {
-        systems.push(cur);
-        cur = [];
-        curW = 0;
+    for (let i = 0; i < measures.length; i += BARS_PER_LINE) {
+      const line = [];
+      for (let j = i; j < Math.min(measures.length, i + BARS_PER_LINE); j++) {
+        line.push({ measure: measures[j], index: j });
       }
-      cur.push({ measure: measures[i], index: i });
-      curW += mw;
+      systems.push(line);
     }
-    if (cur.length > 0) systems.push(cur);
 
     const pages = [];
     let idx = 0;
     while (idx < systems.length) {
-      const perPage = pages.length === 0 ? 4 : 5;
+      const perPage = pages.length === 0 ? 6 : 7;
       pages.push(systems.slice(idx, idx + perPage));
       idx += perPage;
     }
@@ -881,11 +877,11 @@
     ctx.translate(x, y);
     ctx.rotate(-0.32);
     ctx.beginPath();
-    ctx.ellipse(0, 0, 5.4, 3.9, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, 4.1, 3.0, 0, 0, Math.PI * 2);
     if (filled) {
       ctx.fill();
     } else {
-      ctx.lineWidth = 1.9;
+      ctx.lineWidth = 1.65;
       ctx.stroke();
     }
     ctx.restore();
@@ -894,8 +890,8 @@
   function drawWholeNote(ctx, x, y) {
     ctx.save();
     ctx.beginPath();
-    ctx.ellipse(x, y, 6.2, 4.1, 0, 0, Math.PI * 2);
-    ctx.lineWidth = 2.0;
+    ctx.ellipse(x, y, 4.9, 3.2, 0, 0, Math.PI * 2);
+    ctx.lineWidth = 1.8;
     ctx.stroke();
     ctx.restore();
   }
@@ -994,10 +990,10 @@
     const W = 794;
     const H = 1123;
     const SCALE = 2;
-    const MARGIN_X = 48;
-    const STAFF_SPACE = 8.5;
-    const TAB_SPACE = instrument.strings === 4 ? 10.5 : 8.5;
-    const STAFF_TAB_GAP = 32;
+    const MARGIN_X = 38;
+    const STAFF_SPACE = 7.4;
+    const TAB_SPACE = instrument.strings === 4 ? 9.2 : 7.4;
+    const STAFF_TAB_GAP = 25;
 
     const fifths = meta.keySignature && KEY_SIG_FIFTHS[meta.keySignature] !== undefined
       ? KEY_SIG_FIFTHS[meta.keySignature]
@@ -1060,7 +1056,7 @@
       }
 
       const sysHeight = 4 * STAFF_SPACE + STAFF_TAB_GAP + (instrument.strings - 1) * TAB_SPACE;
-      const sysSpacing = pageIdx === 0 ? 58 : 54;
+      const sysSpacing = pageIdx === 0 ? 44 : 42;
 
       pageSystems.forEach((sysMeasures, sysIdx) => {
         const staffTop = cursorY;
@@ -1080,6 +1076,15 @@
           ctx.restore();
         }
 
+        const keyWidth = fifths !== 0 ? Math.abs(fifths) * 8.5 + 6 : 0;
+        const timeWidth = isFirstSystem ? 24 : 6;
+        const headerEnd = MARGIN_X + 38 + keyWidth + timeWidth;
+        const fullAvailW = W - MARGIN_X - headerEnd;
+        const availW = sysMeasures.length < BARS_PER_LINE
+          ? fullAvailW * (sysMeasures.length / BARS_PER_LINE)
+          : fullAvailW;
+        const sysEndX = headerEnd + availW;
+
         // Draw 5 staff lines & N tab lines
         ctx.lineWidth = 0.85;
         ctx.strokeStyle = "#334155";
@@ -1087,14 +1092,14 @@
           const y = staffTop + l * STAFF_SPACE;
           ctx.beginPath();
           ctx.moveTo(MARGIN_X, y);
-          ctx.lineTo(W - MARGIN_X, y);
+          ctx.lineTo(sysEndX, y);
           ctx.stroke();
         }
         for (let s = 0; s < instrument.strings; s++) {
           const y = tabTop + s * TAB_SPACE;
           ctx.beginPath();
           ctx.moveTo(MARGIN_X, y);
-          ctx.lineTo(W - MARGIN_X, y);
+          ctx.lineTo(sysEndX, y);
           ctx.stroke();
         }
 
@@ -1116,13 +1121,13 @@
         drawClef(ctx, headerX, staffTop, STAFF_SPACE, instrument.clef);
 
         ctx.save();
-        ctx.font = "bold 11.5px Georgia, serif";
+        ctx.font = "bold 10.5px Georgia, serif";
         ctx.textAlign = "center";
         const tabMid = (tabTop + tabBottom) / 2;
-        const tabStep = instrument.strings === 4 ? 10 : 12;
-        ctx.fillText("T", headerX + 10, tabMid - tabStep + 4);
-        ctx.fillText("A", headerX + 10, tabMid + 4);
-        ctx.fillText("B", headerX + 10, tabMid + tabStep + 4);
+        const tabStep = instrument.strings === 4 ? 9 : 10.5;
+        ctx.fillText("T", headerX + 10, tabMid - tabStep + 3.5);
+        ctx.fillText("A", headerX + 10, tabMid + 3.5);
+        ctx.fillText("B", headerX + 10, tabMid + tabStep + 3.5);
         ctx.restore();
         headerX += 30;
 
@@ -1133,10 +1138,10 @@
             ? (fifths > 0 ? BASS_SHARP_POS : BASS_FLAT_POS)
             : (fifths > 0 ? TREBLE_SHARP_POS : TREBLE_FLAT_POS);
           ctx.save();
-          ctx.font = "bold 14px Georgia, serif";
+          ctx.font = "bold 13px Georgia, serif";
           for (let k = 0; k < count; k++) {
             const ky = staffBottom - (posArr[k] * STAFF_SPACE) / 2;
-            ctx.fillText(fifths > 0 ? "♯" : "♭", headerX + k * 8.5, ky + 4.5);
+            ctx.fillText(fifths > 0 ? "♯" : "♭", headerX + k * 8.5, ky + 4.2);
           }
           ctx.restore();
           headerX += count * 8.5 + 6;
@@ -1145,7 +1150,7 @@
         // Time signature on very first system
         if (isFirstSystem) {
           ctx.save();
-          ctx.font = "bold 19px Georgia, serif";
+          ctx.font = "bold 17px Georgia, serif";
           ctx.textAlign = "center";
           ctx.fillText(String(ts[0]), headerX + 10, staffTop + 1.85 * STAFF_SPACE);
           ctx.fillText(String(ts[1]), headerX + 10, staffTop + 3.85 * STAFF_SPACE);
@@ -1155,8 +1160,7 @@
           headerX += 6;
         }
 
-        // Allocate measure widths proportionally
-        const availW = W - MARGIN_X - headerX;
+        // Allocate measure widths proportionally across the 4-bar line
         const weights = sysMeasures.map((sm) => measureWeight(sm.measure));
         const totalWeight = weights.reduce((a, b) => a + b, 0);
 
@@ -1173,10 +1177,10 @@
             ctx.fillStyle = "#0f172a";
             ctx.fillRect(rx - 7, staffTop + STAFF_SPACE, 14, STAFF_SPACE * 0.55);
           } else {
-            const itemWeights = m.items.map((it) => Math.max(0.85, Math.pow(it.duration / Q_UNITS, 0.58) * 2.1));
+            const itemWeights = m.items.map((it) => Math.max(0.75, Math.pow(it.duration / Q_UNITS, 0.5) * 1.8));
             const sumIW = itemWeights.reduce((a, b) => a + b, 0);
-            const leftPad = 16;
-            const rightPad = 10;
+            const leftPad = 10;
+            const rightPad = 6;
             const innerW = Math.max(20, mW - leftPad - rightPad);
 
             const accidentalState = new Map();
@@ -1186,7 +1190,7 @@
 
             m.items.forEach((it, itIdx) => {
               const slotW = (innerW * itemWeights[itIdx]) / sumIW;
-              const x = curX + Math.min(10, slotW * 0.22);
+              const x = curX + Math.min(7, slotW * 0.25);
               const info = DUR_INFO[it.duration] || DUR_INFO[16];
               const beatIdx = Math.floor(curUnits / m.beat);
 
@@ -1205,19 +1209,19 @@
                 const minPos = Math.min.apply(null, noteSpecs.map((ns) => ns.pos));
                 const maxPos = Math.max.apply(null, noteSpecs.map((ns) => ns.pos));
                 ctx.strokeStyle = "#0f172a";
-                ctx.lineWidth = 1.0;
+                ctx.lineWidth = 0.95;
                 for (let lp = -2; lp >= minPos; lp -= 2) {
                   const ly = staffBottom - (lp * STAFF_SPACE) / 2;
                   ctx.beginPath();
-                  ctx.moveTo(x - 9, ly);
-                  ctx.lineTo(x + 9, ly);
+                  ctx.moveTo(x - 6.8, ly);
+                  ctx.lineTo(x + 6.8, ly);
                   ctx.stroke();
                 }
                 for (let lp = 10; lp <= maxPos; lp += 2) {
                   const ly = staffBottom - (lp * STAFF_SPACE) / 2;
                   ctx.beginPath();
-                  ctx.moveTo(x - 9, ly);
-                  ctx.lineTo(x + 9, ly);
+                  ctx.moveTo(x - 6.8, ly);
+                  ctx.lineTo(x + 6.8, ly);
                   ctx.stroke();
                 }
 
@@ -1230,9 +1234,9 @@
                   if (ns.acc !== expectedAcc) {
                     accidentalState.set(ns.step, ns.acc);
                     ctx.save();
-                    ctx.font = "bold 13px Georgia, serif";
+                    ctx.font = "bold 11px Georgia, serif";
                     const sym = ns.acc === 1 ? "♯" : (ns.acc === -1 ? "♭" : "♮");
-                    ctx.fillText(sym, x - 15, ns.y + 4.5);
+                    ctx.fillText(sym, x - 10.5, ns.y + 3.8);
                     ctx.restore();
                   }
 
@@ -1245,7 +1249,7 @@
                   if (info.dotted) {
                     const dotY = ns.pos % 2 === 0 ? ns.y - STAFF_SPACE * 0.35 : ns.y;
                     ctx.beginPath();
-                    ctx.arc(x + 9.5, dotY, 1.8, 0, Math.PI * 2);
+                    ctx.arc(x + 7.0, dotY, 1.5, 0, Math.PI * 2);
                     ctx.fill();
                   }
                 });
@@ -1254,17 +1258,17 @@
                 const isFirstOnSystem = mLocalIdx === 0 && itIdx === 0;
                 if (!it.tiedFromPrev || isFirstOnSystem) {
                   ctx.save();
-                  ctx.font = "bold 10.5px -apple-system, 'Helvetica Neue', Arial, sans-serif";
+                  ctx.font = "bold 9.2px -apple-system, 'Helvetica Neue', Arial, sans-serif";
                   ctx.textAlign = "center";
                   ctx.textBaseline = "middle";
                   noteSpecs.forEach((ns) => {
                     const ty = tabTop + (ns.string - 1) * TAB_SPACE;
                     const label = it.tiedFromPrev ? `(${ns.fret})` : String(ns.fret);
-                    const tw = ctx.measureText(label).width + 4;
+                    const tw = ctx.measureText(label).width + 2.8;
                     ctx.fillStyle = "#ffffff";
-                    ctx.fillRect(x - tw / 2, ty - 5.5, tw, 11);
+                    ctx.fillRect(x - tw / 2, ty - 4.6, tw, 9.2);
                     ctx.fillStyle = "#0f172a";
-                    ctx.fillText(label, x, ty + 0.5);
+                    ctx.fillText(label, x, ty + 0.4);
                   });
                   ctx.restore();
                 }
@@ -1341,10 +1345,10 @@
                   const group = rendered.slice(i, j + 1);
                   const meanPos = group.reduce((s, g) => s + g.avgPos, 0) / group.length;
                   const stemUp = meanPos < 4;
-                  const stemX = (g) => (stemUp ? g.x + 4.8 : g.x - 4.8);
+                  const stemX = (g) => (stemUp ? g.x + 3.7 : g.x - 3.7);
                   const anchorY = stemUp
-                    ? Math.min.apply(null, group.map((g) => g.minY)) - 25
-                    : Math.max.apply(null, group.map((g) => g.maxY)) + 25;
+                    ? Math.min.apply(null, group.map((g) => g.minY)) - 21
+                    : Math.max.apply(null, group.map((g) => g.maxY)) + 21;
                   const firstG = group[0];
                   const lastG = group[group.length - 1];
                   const rawSlope = ((stemUp ? lastG.minY - firstG.minY : lastG.maxY - firstG.maxY) /
@@ -1401,9 +1405,9 @@
 
               // Single stem (+ flags if 8th/16th/32nd)
               const stemUp = r.avgPos < 4;
-              const sx = stemUp ? r.x + 4.8 : r.x - 4.8;
+              const sx = stemUp ? r.x + 3.7 : r.x - 3.7;
               const yStart = stemUp ? r.maxY : r.minY;
-              const yEnd = stemUp ? r.minY - 26 : r.maxY + 26;
+              const yEnd = stemUp ? r.minY - 22 : r.maxY + 22;
               ctx.strokeStyle = "#0f172a";
               ctx.lineWidth = 1.4;
               ctx.beginPath();
