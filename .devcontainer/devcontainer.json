@@ -1,0 +1,13 @@
+{
+  "name": "MIDI to TAB Generator (FastAPI + LilyPond)",
+  "image": "mcr.microsoft.com/devcontainers/python:3.12",
+  "postCreateCommand": "sudo apt-get update && sudo apt-get install -y --no-install-recommends lilypond fonts-noto-cjk && pip install -r requirements.txt pytest httpx",
+  "postAttachCommand": "uvicorn backend.app.main:app --host 0.0.0.0 --port 8000",
+  "forwardPorts": [8000],
+  "portsAttributes": {
+    "8000": {
+      "label": "MIDI -> TAB Web App",
+      "onAutoForward": "openBrowser"
+    }
+  }
+}

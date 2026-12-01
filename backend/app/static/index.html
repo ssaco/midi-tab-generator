@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MIDI → TAB 악보 변환기</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">TAB</div>
+        <div>
+          <h1>MIDI → TAB 악보 변환기</h1>
+          <p>MIDI 파일을 실제 출판 품질의 오선보 + TAB 악보 PDF로 만들어 줍니다</p>
+        </div>
+      </div>
+      <div class="badge-group">
+        <span class="pill">오선보 + TAB 동시 표기</span>
+        <span class="pill">E Standard · Drop D 지원</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container layout">
+    <!-- Left column: Upload + Settings -->
+    <section class="panel controls-col">
+      <!-- Step 1: Upload -->
+      <div class="card">
+        <div class="step-header">
+          <span class="step-num">1</span>
+          <div>
+            <h2>MIDI 파일 선택</h2>
+            <p class="muted">.mid 또는 .midi 파일을 끌어다 놓거나 선택하세요 (최대 5MB)</p>
+          </div>
+        </div>
+
+        <label id="dropzone" class="dropzone" for="file-input">
+          <input id="file-input" type="file" accept=".mid,.midi,audio/midi,audio/x-midi" hidden />
+          <div class="dropzone-icon" aria-hidden="true">🎵</div>
+          <div class="dropzone-title" id="dropzone-title">클릭하거나 MIDI 파일을 이곳에 드롭하세요</div>
+          <div class="dropzone-sub" id="dropzone-sub">단일 트랙 · 멀티 트랙 MIDI 모두 지원 (드럼 채널 자동 제외)</div>
+        </label>
+
+        <div id="samples-wrap" class="samples-wrap" hidden>
+          <div class="samples-label">샘플 MIDI로 바로 체험해보기</div>
+          <div id="samples-list" class="samples-list"></div>
+        </div>
+
+        <div id="upload-error" class="alert alert-error" hidden></div>
+      </div>
+
+      <!-- Step 2: Instrument & Track Configuration -->
+      <div id="config-card" class="card" hidden>
+        <div class="step-header">
+          <span class="step-num">2</span>
+          <div>
+            <h2>악기 및 트랙 설정</h2>
+            <p class="muted" id="midi-summary-line">업로드된 파일 정보를 확인하세요</p>
+          </div>
+        </div>
+
+        <div id="midi-badges" class="meta-badges"></div>
+        <div id="upload-warnings" class="alert alert-warn" hidden></div>
+
+        <!-- Instrument Selection -->
+        <div class="field-group">
+          <label class="field-label">악기 선택</label>
+          <div class="instrument-grid" role="radiogroup" aria-label="악기 선택">
+            <button type="button" class="inst-card" data-inst="bass4" id="inst-bass4">
+              <div class="inst-top">
+                <span class="inst-title">베이스 4현</span>
+                <span class="inst-tag">4 Strings</span>
+              </div>
+              <div class="inst-tuning" id="bass-tuning-line">E Standard · E1 – A1 – D2 – G2</div>
+              <div class="inst-desc">낮은음자리표(8vb) + 4줄 TAB 악보</div>
+            </button>
+
+            <button type="button" class="inst-card active" data-inst="guitar6" id="inst-guitar6">
+              <div class="inst-top">
+                <span class="inst-title">기타 6현</span>
+                <span class="inst-tag">6 Strings</span>
+              </div>
+              <div class="inst-tuning" id="guitar-tuning-line">E Standard · E2 – A2 – D3 – G3 – B3 – E4</div>
+              <div class="inst-desc">높은음자리표(8vb) + 6줄 TAB 악보</div>
+            </button>
+          </div>
+        </div>
+
+        <!-- Tuning Selection -->
+        <div class="field-group">
+          <label class="field-label">튜닝 선택</label>
+          <div class="tuning-grid" role="radiogroup" aria-label="튜닝 선택">
+            <button type="button" class="tuning-card active" data-tuning="E_STANDARD" id="tuning-std">
+              <div class="inst-top">
+                <span class="tuning-title">E Standard</span>
+                <span class="inst-tag">기본</span>
+              </div>
+              <div class="tuning-notes" id="tuning-notes-std">E2 – A2 – D3 – G3 – B3 – E4</div>
+            </button>
+
+            <button type="button" class="tuning-card" data-tuning="DROP_D" id="tuning-dropd">
+              <div class="inst-top">
+                <span class="tuning-title">Drop D</span>
+                <span class="inst-tag">최저현 D</span>
+              </div>
+              <div class="tuning-notes" id="tuning-notes-dropd">D2 – A2 – D3 – G3 – B3 – E4</div>
+            </button>
+          </div>
+          <div id="tuning-notice" class="tuning-notice" hidden></div>
+        </div>
+
+        <!-- Track Selection -->
+        <div class="field-group">
+          <label class="field-label">변환할 트랙 선택</label>
+          <div id="track-list" class="track-list"></div>
+        </div>
+
+        <!-- Detailed Options -->
+        <div class="options-grid">
+          <div class="field-group full-width">
+            <label class="field-label" for="title-input">악보 제목</label>
+            <input id="title-input" class="text-input" type="text" maxlength="120" placeholder="악보 상단에 표시할 제목" />
+          </div>
+
+          <div class="field-group">
+            <label class="field-label" for="quantize-select">박자 보정 (퀀타이즈)</label>
+            <select id="quantize-select" class="select-input">
+              <option value="1/8">1/8 음표 기준 (단순화)</option>
+              <option value="1/16" selected>1/16 음표 기준 (권장)</option>
+              <option value="1/32">1/32 음표 기준 (세밀함)</option>
+            </select>
+          </div>
+
+          <div class="field-group">
+            <label class="field-label" for="preset-select">운지 배치 스타일</label>
+            <select id="preset-select" class="select-input">
+              <option value="balanced" selected>균형 잡힌 운지 (권장)</option>
+              <option value="low_position">로우 포지션 선호</option>
+              <option value="minimal_movement">손 위치 이동 최소화</option>
+            </select>
+          </div>
+        </div>
+
+        <button id="convert-btn" type="button" class="primary-btn">
+          오선보 + TAB 악보 PDF 생성하기
+        </button>
+      </div>
+    </section>
+
+    <!-- Right column: Score Preview & Download -->
+    <section class="panel preview-col">
+      <div class="card preview-card">
+        <div class="preview-header">
+          <div class="step-header">
+            <span class="step-num">3</span>
+            <div>
+              <h2>악보 미리보기 및 PDF 출력</h2>
+              <p class="muted" id="result-subtitle">변환이 완료되면 실제 악보 미리보기와 PDF 다운로드 버튼이 나타납니다</p>
+            </div>
+          </div>
+
+          <div id="result-actions" class="result-actions" hidden>
+            <a id="download-pdf-btn" class="action-btn primary" href="#" download>PDF 다운로드</a>
+            <a id="open-pdf-btn" class="action-btn" href="#" target="_blank" rel="noopener">새 탭에서 열기</a>
+            <button id="toggle-ly-btn" type="button" class="action-btn">LilyPond 코드</button>
+          </div>
+        </div>
+
+        <div id="job-stats" class="meta-badges" hidden></div>
+        <div id="job-warnings" class="alert alert-warn" hidden></div>
+        <div id="job-error" class="alert alert-error" hidden></div>
+
+        <!-- Empty placeholder -->
+        <div id="preview-empty" class="preview-placeholder">
+          <div class="staff-illustration" aria-hidden="true">
+            <div class="staff-lines">
+              <span></span><span></span><span></span><span></span><span></span>
+            </div>
+            <div class="tab-label">T A B</div>
+            <div class="staff-lines tab-lines">
+              <span></span><span></span><span></span><span></span>
+            </div>
+          </div>
+          <p class="placeholder-title">아직 생성된 악보가 없습니다</p>
+          <p class="muted">왼쪽에서 MIDI 파일을 올리거나 샘플을 선택한 뒤<br /><strong>오선보 + TAB 악보 PDF 생성하기</strong>를 눌러 주세요.</p>
+        </div>
+
+        <!-- Loading state -->
+        <div id="preview-loading" class="preview-placeholder" hidden>
+          <div class="spinner" aria-hidden="true"></div>
+          <p class="placeholder-title" id="loading-title">운지 최적화 및 악보 조판 중...</p>
+          <p class="muted" id="loading-sub">LilyPond 엔진으로 오선보와 TAB 악보를 PDF로 렌더링하고 있습니다</p>
+        </div>
+
+        <!-- LilyPond source drawer -->
+        <pre id="ly-viewer" class="ly-viewer" hidden></pre>
+
+        <!-- Embedded PDF viewer -->
+        <iframe id="pdf-frame" class="pdf-frame" title="생성된 TAB 악보 PDF 미리보기" hidden></iframe>
+      </div>
+    </section>
+  </main>
+
+  <script src="./static-engine.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
