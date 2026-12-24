@@ -554,6 +554,12 @@ body {
   grid-column: 1 / -1;
 }
 
+.field-hint {
+  margin: 7px 0 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
 .text-input,
 .select-input {
   width: 100%;

@@ -54,7 +54,7 @@ class JobRequest(BaseModel):
     instrument: Literal["bass4", "guitar6"] = "guitar6"
     tuning: str = "E_STANDARD"
     quantize: Literal["1/8", "1/16", "1/32"] = "1/16"
-    fingering_preset: Literal["balanced", "low_position", "minimal_movement"] = "balanced"
+    fingering_preset: Literal["balanced", "low_position", "minimal_movement", "prefer_34_strings"] = "balanced"
     title: str | None = Field(default=None, max_length=120)
 
 

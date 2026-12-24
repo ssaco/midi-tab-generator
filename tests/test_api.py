@@ -22,6 +22,7 @@ def test_frontend_and_options_endpoints():
     opts = client.get("/api/options").json()
     inst_keys = [i["key"] for i in opts["instruments"]]
     assert inst_keys == ["bass4", "guitar6"]
+    assert "prefer_34_strings" in opts["fingering_presets"]
 
 
 def test_rejects_invalid_and_drum_only_uploads():
@@ -137,3 +138,40 @@ def test_drop_d_sample_and_job_flow():
     pdf_dl = client.get(f"/api/jobs/{job_id}/pdf?download=true")
     assert pdf_dl.status_code == 200
     assert "drop_d.pdf" in pdf_dl.headers["content-disposition"]
+
+
+def test_prefer_34_strings_preset_job_flow():
+    up = client.post("/api/samples/demo_bass")
+    assert up.status_code == 200
+    info = up.json()
+    bass_track = info["tracks"][0]
+
+    job_res = client.post(
+        "/api/jobs",
+        json={
+            "file_id": info["file_id"],
+            "part_id": bass_track["id"],
+            "instrument": "bass4",
+            "tuning": "E_STANDARD",
+            "quantize": "1/16",
+            "fingering_preset": "prefer_34_strings",
+            "title": "3·4번줄 하이프렛 테스트",
+        },
+    )
+    assert job_res.status_code == 202
+    job_id = job_res.json()["id"]
+
+    deadline = time.time() + 30
+    status_data = None
+    while time.time() < deadline:
+        status_data = client.get(f"/api/jobs/{job_id}").json()
+        if status_data["status"] in ("done", "failed"):
+            break
+        time.sleep(0.2)
+
+    assert status_data is not None
+    assert status_data["status"] == "done", status_data.get("error")
+    ly = client.get(f"/api/jobs/{job_id}/ly")
+    assert ly.status_code == 200
+    # Verify 1st string (\1) is avoided on demo_bass with prefer_34_strings
+    assert "\\1" not in ly.text

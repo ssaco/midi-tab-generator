@@ -22,22 +22,40 @@ Candidate = tuple[tuple[int, int], ...]  # ((string_index, fret), ...) aligned w
 
 @dataclass(frozen=True)
 class FingeringWeights:
-    fret_height: float = 0.08      # per fret of hand position (prefer lower positions)
-    high_fret: float = 0.4         # per fret above the 12th
-    span: float = 0.4              # per fret of chord stretch
-    chord_gap: float = 0.8         # per skipped inner string inside a chord
-    open_bonus: float = 0.3        # reward per open string
-    open_transition: float = 0.3   # flat cost when moving to/from an all-open shape
-    move_small: float = 0.25       # per fret of hand movement, up to 3 frets
-    move_large: float = 1.0        # per fret of hand movement beyond 3 frets
-    string_jump: float = 0.15      # per string of average string distance
-    rest_relief: float = 0.5       # multiplier on movement cost after a rest >= 1 beat
+    fret_height: float = 0.08          # per fret of hand position (prefer lower positions)
+    high_fret: float = 0.4             # per fret above high_fret_threshold
+    high_fret_threshold: int = 12      # fret above which high_fret penalty begins
+    span: float = 0.4                  # per fret of chord stretch
+    chord_gap: float = 0.8             # per skipped inner string inside a chord
+    open_bonus: float = 0.3            # reward per open string
+    open_transition: float = 0.3       # flat cost when moving to/from an all-open shape
+    open_fret_scale: float = 0.0       # per-fret extra cost when jumping to/from an open string
+    move_small: float = 0.25           # per fret of hand movement, up to 3 frets
+    move_large: float = 1.0            # per fret of hand movement beyond 3 frets
+    string_jump: float = 0.15          # per string of average string distance
+    rest_relief: float = 0.5           # multiplier on movement cost after a rest >= 1 beat
+    string1_penalty: float = 0.0       # extra cost per note placed on string 1
+    string2_penalty: float = 0.0       # extra cost per note placed on string 2
+    preferred_string_bonus: float = 0.0  # bonus per note placed on strings 3 or 4
 
 
 PRESETS: dict[str, FingeringWeights] = {
     "balanced": FingeringWeights(),
     "low_position": FingeringWeights(fret_height=0.25, high_fret=1.0),
     "minimal_movement": FingeringWeights(fret_height=0.03, move_small=0.5, move_large=2.0),
+    "prefer_34_strings": FingeringWeights(
+        fret_height=0.02,
+        high_fret=0.2,
+        high_fret_threshold=15,
+        open_bonus=0.15,
+        open_transition=0.3,
+        open_fret_scale=0.16,
+        move_small=0.3,
+        move_large=1.2,
+        string1_penalty=2.6,
+        string2_penalty=1.9,
+        preferred_string_bonus=0.2,
+    ),
 }
 
 
@@ -122,16 +140,25 @@ def _mean_string(c: Candidate) -> float:
     return sum(s for s, _ in c) / len(c)
 
 
-def _state_cost(c: Candidate, w: FingeringWeights) -> float:
+def _state_cost(c: Candidate, w: FingeringWeights, num_strings: int) -> float:
     frets = [f for _, f in c]
     strings = [s for s, _ in c]
     skipped = (max(strings) - min(strings) + 1) - len(strings) if len(strings) > 1 else 0
     pos = _hand_position(c) or 0
     cost = w.fret_height * pos
-    cost += w.high_fret * max(0, max(frets) - 12)
+    cost += w.high_fret * max(0, max(frets) - w.high_fret_threshold)
     cost += w.span * _span(frets)
     cost += w.chord_gap * skipped
     cost -= w.open_bonus * sum(1 for f in frets if f == 0)
+    if w.string1_penalty or w.string2_penalty or w.preferred_string_bonus:
+        for s in strings:
+            sn = num_strings - s
+            if sn == 1:
+                cost += w.string1_penalty
+            elif sn == 2:
+                cost += w.string2_penalty
+            elif sn in (3, 4):
+                cost -= w.preferred_string_bonus
     return cost
 
 
@@ -140,7 +167,8 @@ def _transition_cost(
 ) -> float:
     p1, p2 = _hand_position(prev), _hand_position(cur)
     if p1 is None or p2 is None:
-        move = w.open_transition
+        other = (p2 if p1 is None else p1) or 0
+        move = w.open_transition + w.open_fret_scale * other
     else:
         d = abs(p1 - p2)
         move = w.move_small * min(d, 3) + w.move_large * max(0, d - 3)
@@ -159,6 +187,7 @@ def assign_fingering(
     if w is None:
         raise ValueError(f"지원하지 않는 운지 프리셋입니다: {preset}")
 
+    num_strings = instrument.num_strings
     warnings: list[str] = []
     dropped = 0
     playable: list[tuple[NoteEvent, list[int], list[Candidate]]] = []
@@ -167,7 +196,7 @@ def assign_fingering(
         dropped += len(e.pitches) - len(kept)
         if not kept:
             continue
-        cands.sort(key=lambda c: _state_cost(c, w))
+        cands.sort(key=lambda c: _state_cost(c, w, num_strings))
         playable.append((e, kept, cands[:MAX_CANDIDATES]))
     if dropped:
         warnings.append(f"운지 배치가 불가능한 {dropped}개 음을 제외했습니다.")
@@ -176,7 +205,7 @@ def assign_fingering(
 
     # Viterbi
     first_cands = playable[0][2]
-    costs = [_state_cost(c, w) for c in first_cands]
+    costs = [_state_cost(c, w, num_strings) for c in first_cands]
     backptrs: list[list[int]] = []
     for t in range(1, len(playable)):
         prev_e, _, prev_cands = playable[t - 1]
@@ -185,7 +214,7 @@ def assign_fingering(
         new_costs: list[float] = []
         bp: list[int] = []
         for c in cur_cands:
-            sc = _state_cost(c, w)
+            sc = _state_cost(c, w, num_strings)
             best_i, best_v = 0, float("inf")
             for i, pc in enumerate(prev_cands):
                 v = costs[i] + _transition_cost(pc, c, gap, w)

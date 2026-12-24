@@ -5,7 +5,7 @@
  *   1. Binary Standard MIDI parser (Type 0 & Type 1, drum channel 10 excluded)
  *   2. Grid quantizer (1/8, 1/16, 1/32) & chord grouping
  *   3. Playable range fitter + Drop D range detection
- *   4. Viterbi DP fingering optimizer (balanced, low_position, minimal_movement)
+ *   4. Viterbi DP fingering optimizer (balanced, low_position, minimal_movement, prefer_34_strings)
  *   5. Measure splitter, beat-aware rhythm decomposition, rests & ties
  *   6. High-DPI A4 Staff + TAB engraver + zero-dependency multi-page PDF 1.4 generator
  */
@@ -479,9 +479,10 @@
   // 4. Viterbi DP Fingering Optimizer
   // ------------------------------------------------------------------
   const PRESETS = {
-    balanced: { fretHeight: 0.08, highFret: 0.4, span: 0.4, chordGap: 0.8, openBonus: 0.3, openTrans: 0.3, moveSmall: 0.25, moveLarge: 1.0, stringJump: 0.15, restRelief: 0.5 },
-    low_position: { fretHeight: 0.25, highFret: 1.0, span: 0.4, chordGap: 0.8, openBonus: 0.3, openTrans: 0.3, moveSmall: 0.25, moveLarge: 1.0, stringJump: 0.15, restRelief: 0.5 },
-    minimal_movement: { fretHeight: 0.03, highFret: 0.4, span: 0.4, chordGap: 0.8, openBonus: 0.3, openTrans: 0.3, moveSmall: 0.5, moveLarge: 2.0, stringJump: 0.15, restRelief: 0.5 },
+    balanced: { fretHeight: 0.08, highFret: 0.4, highFretThreshold: 12, span: 0.4, chordGap: 0.8, openBonus: 0.3, openTrans: 0.3, openFretScale: 0.0, moveSmall: 0.25, moveLarge: 1.0, stringJump: 0.15, restRelief: 0.5, string1Penalty: 0.0, string2Penalty: 0.0, preferredStringBonus: 0.0 },
+    low_position: { fretHeight: 0.25, highFret: 1.0, highFretThreshold: 12, span: 0.4, chordGap: 0.8, openBonus: 0.3, openTrans: 0.3, openFretScale: 0.0, moveSmall: 0.25, moveLarge: 1.0, stringJump: 0.15, restRelief: 0.5, string1Penalty: 0.0, string2Penalty: 0.0, preferredStringBonus: 0.0 },
+    minimal_movement: { fretHeight: 0.03, highFret: 0.4, highFretThreshold: 12, span: 0.4, chordGap: 0.8, openBonus: 0.3, openTrans: 0.3, openFretScale: 0.0, moveSmall: 0.5, moveLarge: 2.0, stringJump: 0.15, restRelief: 0.5, string1Penalty: 0.0, string2Penalty: 0.0, preferredStringBonus: 0.0 },
+    prefer_34_strings: { fretHeight: 0.02, highFret: 0.2, highFretThreshold: 15, span: 0.4, chordGap: 0.8, openBonus: 0.15, openTrans: 0.3, openFretScale: 0.16, moveSmall: 0.3, moveLarge: 1.2, stringJump: 0.15, restRelief: 0.5, string1Penalty: 2.6, string2Penalty: 1.9, preferredStringBonus: 0.2 },
   };
 
   function calcSpan(frets) {
@@ -569,16 +570,24 @@
     return c.reduce((acc, x) => acc + x[0], 0) / c.length;
   }
 
-  function stateCost(c, w) {
+  function stateCost(c, w, numStrings) {
     const frets = c.map((x) => x[1]);
     const strings = c.map((x) => x[0]);
     const skipped = strings.length > 1 ? (Math.max.apply(null, strings) - Math.min.apply(null, strings) + 1) - strings.length : 0;
     const pos = handPos(c) || 0;
     let cost = w.fretHeight * pos;
-    cost += w.highFret * Math.max(0, Math.max.apply(null, frets) - 12);
+    cost += w.highFret * Math.max(0, Math.max.apply(null, frets) - w.highFretThreshold);
     cost += w.span * calcSpan(frets);
     cost += w.chordGap * skipped;
     cost -= w.openBonus * frets.filter((f) => f === 0).length;
+    if (w.string1Penalty || w.string2Penalty || w.preferredStringBonus) {
+      for (const s of strings) {
+        const sn = numStrings - s;
+        if (sn === 1) cost += w.string1Penalty;
+        else if (sn === 2) cost += w.string2Penalty;
+        else if (sn === 3 || sn === 4) cost -= w.preferredStringBonus;
+      }
+    }
     return cost;
   }
 
@@ -587,7 +596,8 @@
     const p2 = handPos(cur);
     let move;
     if (p1 === null || p2 === null) {
-      move = w.openTrans;
+      const other = p1 === null ? (p2 || 0) : p1;
+      move = w.openTrans + w.openFretScale * other;
     } else {
       const d = Math.abs(p1 - p2);
       move = w.moveSmall * Math.min(d, 3) + w.moveLarge * Math.max(0, d - 3);
@@ -598,6 +608,7 @@
 
   function assignFingering(events, instrument, tuning, presetName) {
     const w = PRESETS[presetName] || PRESETS.balanced;
+    const numStrings = instrument.strings;
     const warnings = [];
     let dropped = 0;
     const playable = [];
@@ -606,13 +617,13 @@
       const [kept, cands] = candidatesFor(e.pitches, instrument, tuning);
       dropped += e.pitches.length - kept.length;
       if (!kept.length) continue;
-      cands.sort((a, b) => stateCost(a, w) - stateCost(b, w));
+      cands.sort((a, b) => stateCost(a, w, numStrings) - stateCost(b, w, numStrings));
       playable.push([e, kept, cands.slice(0, 48)]);
     }
     if (dropped > 0) warnings.push(`운지 배치가 불가능한 ${dropped}개 음을 제외했습니다.`);
     if (!playable.length) return { tabEvents: [], warnings };
 
-    let costs = playable[0][2].map((c) => stateCost(c, w));
+    let costs = playable[0][2].map((c) => stateCost(c, w, numStrings));
     const backptrs = [];
     for (let t = 1; t < playable.length; t++) {
       const [prevE, , prevCands] = playable[t - 1];
@@ -621,7 +632,7 @@
       const newCosts = [];
       const bp = [];
       for (const c of curCands) {
-        const sc = stateCost(c, w);
+        const sc = stateCost(c, w, numStrings);
         let bestI = 0;
         let bestV = Infinity;
         for (let i = 0; i < prevCands.length; i++) {

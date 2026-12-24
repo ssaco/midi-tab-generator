@@ -192,3 +192,60 @@ def test_drop_d_end_to_end_pdf_generation(part_id: str, inst: str, expected_tuni
     assert not res.warnings
     assert expected_tuning_ly in res.lilypond_source
     assert "Drop D" in res.lilypond_source
+
+
+def test_prefer_34_strings_uses_high_frets_on_strings_3_and_4():
+    tuning = BASS4.get_tuning("E_STANDARD")
+    # Mid-high bass melody (E2..B2): balanced plays mostly on strings 1 & 2 (low frets),
+    # whereas prefer_34_strings plays smoothly on strings 3 & 4 high frets.
+    pitches = [40, 43, 45, 47, 45, 43, 40, 38]
+    events = [NoteEvent(Fraction(i, 2), Fraction(1, 2), [p]) for i, p in enumerate(pitches)]
+
+    bal_tabs, _ = assign_fingering(events, BASS4, tuning, preset="balanced")
+    p34_tabs, warnings = assign_fingering(events, BASS4, tuning, preset="prefer_34_strings")
+
+    assert not warnings
+    assert any(te.notes[0].string in (1, 2) for te in bal_tabs)
+    assert all(te.notes[0].string in (3, 4) for te in p34_tabs)
+    assert max(te.notes[0].fret for te in p34_tabs) >= 12
+    for te in p34_tabs:
+        n = te.notes[0]
+        assert tuning.open_strings[BASS4.num_strings - n.string] + n.fret == n.pitch
+
+
+def test_prefer_34_strings_avoids_chaotic_jumps_and_falls_back_when_needed():
+    tuning = BASS4.get_tuning("E_STANDARD")
+    # Rapid octave bounce G1(31) <-> G2(43): jumping fret 3 <-> fret 10 every 8th note is chaotic,
+    # so the optimizer keeps a clean octave box using string 2 fret 5 instead.
+    oct_events = [NoteEvent(Fraction(i, 2), Fraction(1, 2), [31 if i % 2 == 0 else 43]) for i in range(6)]
+    oct_tabs, _ = assign_fingering(oct_events, BASS4, tuning, preset="prefer_34_strings")
+    positions = [te.notes[0].fret for te in oct_tabs]
+    assert max(abs(b - a) for a, b in zip(positions, positions[1:])) <= 3
+    assert [(te.notes[0].string, te.notes[0].fret) for te in oct_tabs[:2]] == [(4, 3), (2, 5)]
+
+    # Notes above string 3 max fret (G3 = 55 > 33 + 20) still fall back cleanly to string 1/2.
+    high_events = [NoteEvent(Fraction(0), Fraction(1), [55])]
+    high_tabs, warnings = assign_fingering(high_events, BASS4, tuning, preset="prefer_34_strings")
+    assert not warnings
+    assert len(high_tabs) == 1
+    assert high_tabs[0].notes[0].string in (1, 2)
+
+
+def test_prefer_34_strings_reduces_strings_1_and_2_on_demo_samples():
+    bass_data = (SAMPLES_DIR / "demo_bass.mid").read_bytes()
+    info = parse_midi(bass_data)
+    events = quantize(info.get_part("1:1").notes, info.ticks_per_beat, "1/16")
+    tuning = BASS4.get_tuning("E_STANDARD")
+    events, _ = fit_range(events, BASS4, tuning)
+
+    bal_tabs, _ = assign_fingering(events, BASS4, tuning, preset="balanced")
+    p34_tabs, _ = assign_fingering(events, BASS4, tuning, preset="prefer_34_strings")
+    bal_s12 = sum(1 for e in bal_tabs for n in e.notes if n.string in (1, 2))
+    p34_s12 = sum(1 for e in p34_tabs for n in e.notes if n.string in (1, 2))
+    assert p34_s12 < bal_s12
+
+    # Also verify guitar6 upper-mid melody prefers strings 3 & 4 over 1 & 2
+    gtr_tuning = GUITAR6.get_tuning("E_STANDARD")
+    gtr_events = [NoteEvent(Fraction(i, 2), Fraction(1, 2), [p]) for i, p in enumerate([55, 57, 59, 60, 62, 64, 62, 60])]
+    gtr_tabs, _ = assign_fingering(gtr_events, GUITAR6, gtr_tuning, preset="prefer_34_strings")
+    assert all(te.notes[0].string in (3, 4) for te in gtr_tabs)

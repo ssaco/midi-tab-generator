@@ -10,6 +10,13 @@
     },
   };
 
+  const PRESET_HINTS = {
+    balanced: "프렛 높이와 손 이동 거리를 균형 있게 배치합니다.",
+    low_position: "개방현과 로우 프렛(0~5프렛) 위주로 배치합니다.",
+    minimal_movement: "왼손 포지션 이동이 최소화되도록 배치합니다.",
+    prefer_34_strings: "손 이동이 난잡해지지 않는 선에서 1·2번줄 대신 3·4번줄 하이프렛을 우선 사용합니다.",
+  };
+
   const state = {
     staticMode: false,      // true when running on GitHub Pages without FastAPI
     optionsMeta: null,
@@ -49,6 +56,7 @@
   const titleInput = document.getElementById("title-input");
   const quantizeSelect = document.getElementById("quantize-select");
   const presetSelect = document.getElementById("preset-select");
+  const presetHint = document.getElementById("preset-hint");
   const convertBtn = document.getElementById("convert-btn");
 
   const resultSubtitle = document.getElementById("result-subtitle");
@@ -541,12 +549,19 @@
     });
   });
 
+  function updatePresetHint() {
+    if (!presetHint) return;
+    presetHint.textContent = PRESET_HINTS[presetSelect.value] || "";
+  }
+
+  presetSelect.addEventListener("change", updatePresetHint);
   convertBtn.addEventListener("click", startConversion);
   toggleLyBtn.addEventListener("click", toggleLilyPondSource);
 
   // Detect backend availability -> fallback to browser StaticTabEngine on GitHub Pages
   async function init() {
     updateTuningUI();
+    updatePresetHint();
     try {
       const health = await fetch("./api/health", { cache: "no-store" }).catch(() => null);
       const isApiLive = Boolean(
