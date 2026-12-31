@@ -100,7 +100,7 @@ def test_drop_d_sample_and_job_flow():
     opts = client.get("/api/options").json()
     for inst in opts["instruments"]:
         tuning_keys = [t["key"] for t in inst["tunings"]]
-        assert tuning_keys == ["E_STANDARD", "DROP_D"]
+        assert tuning_keys == ["E_STANDARD", "EB_STANDARD", "DROP_D"]
 
     up = client.post("/api/samples/demo_drop_d")
     assert up.status_code == 200
@@ -175,3 +175,42 @@ def test_prefer_34_strings_preset_job_flow():
     assert ly.status_code == 200
     # Verify 1st string (\1) is avoided on demo_bass with prefer_34_strings
     assert "\\1" not in ly.text
+
+
+def test_eb_standard_tuning_job_flow():
+    up = client.post("/api/samples/demo_bass")
+    assert up.status_code == 200
+    info = up.json()
+    bass_track = info["tracks"][0]
+
+    job_res = client.post(
+        "/api/jobs",
+        json={
+            "file_id": info["file_id"],
+            "part_id": bass_track["id"],
+            "instrument": "bass4",
+            "tuning": "EB_STANDARD",
+            "quantize": "1/16",
+            "fingering_preset": "balanced",
+            "title": "Eb 튜닝 테스트",
+        },
+    )
+    assert job_res.status_code == 202
+    job_id = job_res.json()["id"]
+
+    deadline = time.time() + 30
+    status_data = None
+    while time.time() < deadline:
+        status_data = client.get(f"/api/jobs/{job_id}").json()
+        if status_data["status"] in ("done", "failed"):
+            break
+        time.sleep(0.2)
+
+    assert status_data is not None
+    assert status_data["status"] == "done", status_data.get("error")
+    pdf_dl = client.get(f"/api/jobs/{job_id}/pdf?download=true")
+    assert pdf_dl.status_code == 200
+    assert "eb_standard.pdf" in pdf_dl.headers["content-disposition"]
+    ly = client.get(f"/api/jobs/{job_id}/ly")
+    assert ly.status_code == 200
+    assert "stringTuning <ees,, aes,, des, ges,>" in ly.text

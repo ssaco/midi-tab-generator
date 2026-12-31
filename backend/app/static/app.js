@@ -2,10 +2,12 @@
   const TUNING_INFO = {
     bass4: {
       E_STANDARD: { label: "E Standard", notes: "E1 – A1 – D2 – G2" },
+      EB_STANDARD: { label: "Eb Standard", notes: "Eb1 – Ab1 – Db2 – Gb2" },
       DROP_D: { label: "Drop D", notes: "D1 – A1 – D2 – G2" },
     },
     guitar6: {
       E_STANDARD: { label: "E Standard", notes: "E2 – A2 – D3 – G3 – B3 – E4" },
+      EB_STANDARD: { label: "Eb Standard", notes: "Eb2 – Ab2 – Db3 – Gb3 – Bb3 – Eb4" },
       DROP_D: { label: "Drop D", notes: "D2 – A2 – D3 – G3 – B3 – E4" },
     },
   };
@@ -50,6 +52,7 @@
   const guitarTuningLine = document.getElementById("guitar-tuning-line");
   const tuningCards = document.querySelectorAll(".tuning-card");
   const tuningNotesStd = document.getElementById("tuning-notes-std");
+  const tuningNotesEb = document.getElementById("tuning-notes-eb");
   const tuningNotesDropD = document.getElementById("tuning-notes-dropd");
   const tuningNotice = document.getElementById("tuning-notice");
   const trackList = document.getElementById("track-list");
@@ -100,14 +103,20 @@
     el.hidden = false;
   }
 
-  function trackUsesDropD(track, instKey) {
-    if (!track) return false;
-    if (track.suggested_tuning === "DROP_D" && track.suggested_instrument === instKey) {
-      return true;
+  function suggestedTuningForTrack(track, instKey) {
+    if (!track) return "E_STANDARD";
+    if (track.suggested_instrument === instKey && (track.suggested_tuning === "DROP_D" || track.suggested_tuning === "EB_STANDARD")) {
+      return track.suggested_tuning;
     }
-    if (track.lowest == null) return false;
-    if (instKey === "bass4") return track.lowest >= 26 && track.lowest < 28;
-    return track.lowest >= 38 && track.lowest < 40;
+    if (track.lowest == null) return "E_STANDARD";
+    if (instKey === "bass4") {
+      if (track.lowest === 26) return "DROP_D";
+      if (track.lowest === 27) return "EB_STANDARD";
+    } else {
+      if (track.lowest === 38) return "DROP_D";
+      if (track.lowest === 39) return "EB_STANDARD";
+    }
+    return "E_STANDARD";
   }
 
   function getSelectedTrack() {
@@ -118,6 +127,7 @@
   function updateTuningUI() {
     const curMap = TUNING_INFO[state.instrument] || TUNING_INFO.guitar6;
     tuningNotesStd.textContent = curMap.E_STANDARD.notes;
+    if (tuningNotesEb) tuningNotesEb.textContent = curMap.EB_STANDARD.notes;
     tuningNotesDropD.textContent = curMap.DROP_D.notes;
 
     const bassCur = TUNING_INFO.bass4[state.tuning] || TUNING_INFO.bass4.E_STANDARD;
@@ -130,9 +140,9 @@
     });
 
     const curTrack = getSelectedTrack();
-    const needsDropD = trackUsesDropD(curTrack, state.instrument);
+    const recTuning = suggestedTuningForTrack(curTrack, state.instrument);
     tuningNotice.innerHTML = "";
-    if (needsDropD && state.tuning === "E_STANDARD") {
+    if (recTuning === "DROP_D" && state.tuning !== "DROP_D") {
       const msg = document.createElement("span");
       msg.textContent = "선택한 트랙에 낮은 D 음역(Drop D)이 포함되어 있습니다.";
       const switchBtn = document.createElement("button");
@@ -143,9 +153,25 @@
       tuningNotice.appendChild(msg);
       tuningNotice.appendChild(switchBtn);
       tuningNotice.hidden = false;
-    } else if (needsDropD && state.tuning === "DROP_D") {
+    } else if (recTuning === "DROP_D" && state.tuning === "DROP_D") {
       const msg = document.createElement("span");
       msg.textContent = "트랙의 낮은 D 음역에 맞춰 Drop D 튜닝이 적용됩니다.";
+      tuningNotice.appendChild(msg);
+      tuningNotice.hidden = false;
+    } else if (recTuning === "EB_STANDARD" && state.tuning === "E_STANDARD") {
+      const msg = document.createElement("span");
+      msg.textContent = "선택한 트랙에 낮은 Eb 음역이 포함되어 있습니다.";
+      const switchBtn = document.createElement("button");
+      switchBtn.type = "button";
+      switchBtn.className = "tuning-notice-btn";
+      switchBtn.textContent = "Eb Standard로 전환";
+      switchBtn.addEventListener("click", () => setTuning("EB_STANDARD", true));
+      tuningNotice.appendChild(msg);
+      tuningNotice.appendChild(switchBtn);
+      tuningNotice.hidden = false;
+    } else if (recTuning === "EB_STANDARD" && state.tuning === "EB_STANDARD") {
+      const msg = document.createElement("span");
+      msg.textContent = "트랙의 낮은 Eb 음역에 맞춰 Eb Standard (반음 다운) 튜닝이 적용됩니다.";
       tuningNotice.appendChild(msg);
       tuningNotice.hidden = false;
     } else {
@@ -165,7 +191,7 @@
       return;
     }
     const curTrack = getSelectedTrack();
-    state.tuning = trackUsesDropD(curTrack, state.instrument) ? "DROP_D" : "E_STANDARD";
+    state.tuning = suggestedTuningForTrack(curTrack, state.instrument);
     updateTuningUI();
   }
 
@@ -213,11 +239,11 @@
       const badges = document.createElement("div");
       badges.className = "track-badges";
 
-      if (tr.suggested_tuning === "DROP_D") {
-        const dropBadge = document.createElement("span");
-        dropBadge.className = "track-dropd";
-        dropBadge.textContent = "Drop D";
-        badges.appendChild(dropBadge);
+      if (tr.suggested_tuning === "DROP_D" || tr.suggested_tuning === "EB_STANDARD") {
+        const tuningBadge = document.createElement("span");
+        tuningBadge.className = "track-dropd";
+        tuningBadge.textContent = tr.suggested_tuning === "DROP_D" ? "Drop D" : "Eb Standard";
+        badges.appendChild(tuningBadge);
       }
 
       const rec = document.createElement("span");
@@ -329,7 +355,8 @@
 
   function renderFinishedResult(instKey, tuningKey, stats, warnings, inlineUrl, downloadUrl, downloadFilename) {
     const instLabel = instKey === "bass4" ? "베이스 4현" : "기타 6현";
-    const tuningLabel = tuningKey === "DROP_D" ? "Drop D" : "E Standard";
+    const tuningMeta = (TUNING_INFO[instKey] && TUNING_INFO[instKey][tuningKey]) || TUNING_INFO.guitar6.E_STANDARD;
+    const tuningLabel = tuningMeta.label;
     resultSubtitle.textContent = `${instLabel} · ${tuningLabel} 오선보 + TAB 악보가 완성되었습니다`;
 
     jobStats.innerHTML = "";

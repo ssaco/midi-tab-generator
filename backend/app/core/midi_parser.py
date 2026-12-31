@@ -66,18 +66,26 @@ class Part:
         return "guitar6"
 
     def suggest_tuning(self, instrument_key: str | None = None) -> str:
-        """Suggest DROP_D when the part explicitly mentions it or dips into D1/D2."""
+        """Suggest DROP_D or EB_STANDARD from track name or lowest note."""
         lname = self.name.lower()
         if "drop d" in lname or "drop-d" in lname or "드롭 d" in lname or "드랍 d" in lname:
             return "DROP_D"
+        if any(tok in lname for tok in ("eb standard", "eb tuning", "eb ab db gb", "half step", "half-step", "반음 다운", "반음다운")):
+            return "EB_STANDARD"
         if not self.notes:
             return "E_STANDARD"
         inst = instrument_key or self.suggest_instrument()
         low = min(n.pitch for n in self.notes)
-        if inst == "bass4" and 26 <= low < 28:
-            return "DROP_D"
-        if inst == "guitar6" and 38 <= low < 40:
-            return "DROP_D"
+        if inst == "bass4":
+            if low == 26:
+                return "DROP_D"
+            if low == 27:
+                return "EB_STANDARD"
+        if inst == "guitar6":
+            if low == 38:
+                return "DROP_D"
+            if low == 39:
+                return "EB_STANDARD"
         return "E_STANDARD"
 
     def summary(self) -> dict:

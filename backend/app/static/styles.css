@@ -389,13 +389,13 @@ body {
 /* Tuning Selector */
 .tuning-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  grid-template-columns: 1fr;
+  gap: 8px;
 }
 
 .tuning-card {
   text-align: left;
-  padding: 11px 13px;
+  padding: 10px 13px;
   border-radius: 11px;
   border: 2px solid var(--border);
   background: var(--surface);

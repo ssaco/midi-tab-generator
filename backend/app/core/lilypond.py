@@ -118,11 +118,14 @@ def build_lilypond(
     else:
         tempo = f"\\tempo 4 = {round(meta.tempo_bpm)}"
 
-    tuning_notes = " ".join(pitch_name(p, _SHARP) for p in tuning.open_strings)
+    tuning_spelling = _FLAT if tuning.key == "EB_STANDARD" else _SHARP
+    tuning_notes = " ".join(pitch_name(p, tuning_spelling) for p in tuning.open_strings)
     key_cmd = _key_command(meta.key_signature)
     piece_line = ""
     if tuning.key == "DROP_D":
         piece_line = f'  piece = "Tuning: Drop D ({instrument.num_strings}번현 = D)"\n'
+    elif tuning.key == "EB_STANDARD":
+        piece_line = f'  piece = "Tuning: {tuning.display_name}"\n'
 
     return f"""\\version "2.24.0"
 

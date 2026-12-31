@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>MIDI → TAB 악보 변환기</title>
-  <link rel="stylesheet" href="./styles.css?v=3" />
+  <link rel="stylesheet" href="./styles.css?v=4" />
 </head>
 <body>
   <header class="topbar">
@@ -18,7 +18,7 @@
       </div>
       <div class="badge-group">
         <span class="pill">오선보 + TAB 동시 표기</span>
-        <span class="pill">E Standard · Drop D 지원</span>
+        <span class="pill">E Standard · Eb Standard · Drop D 지원</span>
       </div>
     </div>
   </header>
@@ -98,6 +98,14 @@
                 <span class="inst-tag">기본</span>
               </div>
               <div class="tuning-notes" id="tuning-notes-std">E2 – A2 – D3 – G3 – B3 – E4</div>
+            </button>
+
+            <button type="button" class="tuning-card" data-tuning="EB_STANDARD" id="tuning-eb">
+              <div class="inst-top">
+                <span class="tuning-title">Eb Standard</span>
+                <span class="inst-tag">반음 다운</span>
+              </div>
+              <div class="tuning-notes" id="tuning-notes-eb">Eb2 – Ab2 – Db3 – Gb3 – Bb3 – Eb4</div>
             </button>
 
             <button type="button" class="tuning-card" data-tuning="DROP_D" id="tuning-dropd">
@@ -206,7 +214,7 @@
     </section>
   </main>
 
-  <script src="./static-engine.js?v=3"></script>
-  <script src="./app.js?v=3"></script>
+  <script src="./static-engine.js?v=4"></script>
+  <script src="./app.js?v=4"></script>
 </body>
 </html>

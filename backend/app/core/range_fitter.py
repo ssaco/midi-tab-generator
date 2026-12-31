@@ -60,12 +60,25 @@ def fit_range(
 
     if folded:
         warnings.append(f"음역을 벗어난 {folded}개 음을 옥타브 이동했습니다.")
+        shifted = [p + shift * 12 for p in all_pitches]
+        eb_std = instrument.tunings.get("EB_STANDARD")
         drop_d = instrument.tunings.get("DROP_D")
-        if tuning.key == "E_STANDARD" and drop_d is not None:
-            drop_low = min(drop_d.open_strings)
-            if any(drop_low <= p + shift * 12 < low for p in all_pitches):
+        if tuning.key == "E_STANDARD":
+            eb_low = min(eb_std.open_strings) if eb_std is not None else None
+            drop_low = min(drop_d.open_strings) if drop_d is not None else None
+            if eb_low is not None and any(eb_low <= p < low for p in shifted) and not any(p < eb_low for p in shifted):
+                warnings.append(
+                    "낮은 Eb(D#) 음이 포함되어 있습니다. Eb Standard (반음 다운) 튜닝을 선택하면 원음 그대로 연주할 수 있습니다."
+                )
+            elif drop_low is not None and any(drop_low <= p < low for p in shifted):
                 warnings.append(
                     "낮은 D/D# 음이 포함되어 있습니다. Drop D 튜닝을 선택하면 원음 그대로 연주할 수 있습니다."
+                )
+        elif tuning.key == "EB_STANDARD" and drop_d is not None:
+            drop_low = min(drop_d.open_strings)
+            if any(drop_low <= p < low for p in shifted):
+                warnings.append(
+                    "낮은 D 음이 포함되어 있습니다. Drop D 튜닝을 선택하면 원음 그대로 연주할 수 있습니다."
                 )
     if dropped:
         warnings.append(f"동시에 칠 수 있는 현 수를 초과한 {dropped}개 음을 제외했습니다.")

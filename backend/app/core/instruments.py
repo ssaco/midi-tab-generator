@@ -45,6 +45,7 @@ BASS4 = Instrument(
     max_span=4,
     tunings={
         "E_STANDARD": Tuning("E_STANDARD", "E Standard (E A D G)", (28, 33, 38, 43), "E1 – A1 – D2 – G2"),
+        "EB_STANDARD": Tuning("EB_STANDARD", "Eb Standard (Eb Ab Db Gb)", (27, 32, 37, 42), "Eb1 – Ab1 – Db2 – Gb2"),
         "DROP_D": Tuning("DROP_D", "Drop D (D A D G)", (26, 33, 38, 43), "D1 – A1 – D2 – G2"),
     },
     default_tuning="E_STANDARD",
@@ -59,6 +60,7 @@ GUITAR6 = Instrument(
     max_span=4,
     tunings={
         "E_STANDARD": Tuning("E_STANDARD", "E Standard (E A D G B E)", (40, 45, 50, 55, 59, 64), "E2 – A2 – D3 – G3 – B3 – E4"),
+        "EB_STANDARD": Tuning("EB_STANDARD", "Eb Standard (Eb Ab Db Gb Bb Eb)", (39, 44, 49, 54, 58, 63), "Eb2 – Ab2 – Db3 – Gb3 – Bb3 – Eb4"),
         "DROP_D": Tuning("DROP_D", "Drop D (D A D G B E)", (38, 45, 50, 55, 59, 64), "D2 – A2 – D3 – G3 – B3 – E4"),
     },
     default_tuning="E_STANDARD",

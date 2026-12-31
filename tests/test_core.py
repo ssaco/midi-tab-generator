@@ -249,3 +249,42 @@ def test_prefer_34_strings_reduces_strings_1_and_2_on_demo_samples():
     gtr_events = [NoteEvent(Fraction(i, 2), Fraction(1, 2), [p]) for i, p in enumerate([55, 57, 59, 60, 62, 64, 62, 60])]
     gtr_tabs, _ = assign_fingering(gtr_events, GUITAR6, gtr_tuning, preset="prefer_34_strings")
     assert all(te.notes[0].string in (3, 4) for te in gtr_tabs)
+
+
+def test_eb_standard_tunings_open_strings_and_auto_suggest():
+    bass_eb = BASS4.get_tuning("EB_STANDARD")
+    guitar_eb = GUITAR6.get_tuning("EB_STANDARD")
+    assert bass_eb.open_strings == (27, 32, 37, 42)
+    assert guitar_eb.open_strings == (39, 44, 49, 54, 58, 63)
+
+    # Open strings Eb1, Ab1, Db2, Gb2 map directly to fret 0 on strings 4, 3, 2, 1
+    events = [
+        NoteEvent(Fraction(i), Fraction(1), [p])
+        for i, p in enumerate([27, 32, 37, 42])
+    ]
+    tab_events, warnings = assign_fingering(events, BASS4, bass_eb, preset="balanced")
+    assert not warnings
+    assert [(te.notes[0].string, te.notes[0].fret) for te in tab_events] == [
+        (4, 0), (3, 0), (2, 0), (1, 0),
+    ]
+
+    # MIDI dipping to Eb1 (27) without D1 (26) suggests EB_STANDARD and warns in E_STANDARD
+    raw = _make_midi_bytes([
+        (1, 27, 0, 480),
+        (1, 32, 480, 960),
+        (1, 37, 960, 1440),
+        (1, 42, 1440, 1920),
+    ])
+    info = parse_midi(raw)
+    assert info.parts[0].summary()["suggested_tuning"] == "EB_STANDARD"
+
+    fit_events = events + [NoteEvent(Fraction(4), Fraction(1), [44])]
+    _, e_std_warnings = fit_range(fit_events, BASS4, BASS4.get_tuning("E_STANDARD"))
+    assert any("Eb Standard" in w for w in e_std_warnings)
+
+    res = convert(raw, ConvertOptions(part_id="0:1", instrument="bass4", tuning="EB_STANDARD", title="Eb 테스트"))
+    assert res.pdf is not None
+    assert res.pdf.startswith(b"%PDF-")
+    assert not res.warnings
+    assert "stringTuning <ees,, aes,, des, ges,>" in res.lilypond_source
+    assert "Eb Standard (Eb Ab Db Gb)" in res.lilypond_source
